@@ -164,7 +164,7 @@ th,td{text-align:left;padding:5px 6px;border-bottom:1px solid color-mix(in srgb,
         <li>Move the claw with the arrow pad, the arrow keys or W A S D. The red laser shows exactly where the claw will land.</li>
         <li>Press Drop, Space or Enter to grab. Drag the glass sideways to turn the machine and check your aim from another side.</li>
         <li>Every critter you put in starts at Lv 5. Win a battle and it gains 2 levels, or 3 if the wild critter was stronger. A loss gives no levels.</li>
-        <li>The claw works like a real one: the prongs push blobs around, an off-centre grab hangs crooked and slides out, the claw jerks at the top and swings when it moves, and heavy high-level blobs are much harder to hold. If a pile is in the way, the claw lands on top of it.</li>
+        <li>The claw works like a real one: the prongs close until they touch the blob, and they loosen as the claw lifts. Aim for the middle so all three prongs grip it. Off-centre grabs slip out, and heavy high-level blobs are harder to hold.</li>
         <li>A critter dropped in the prize chute fights a wild critter between 2 levels below and 3 levels above it.</li>
         <li>Every critter has its own moves and learns new ones at levels 10, 20 and 32. Moves can burn, stun, heal, hit several times, strike first or change attack and defense. Big moves only have 5 uses per battle.</li>
         <li>In battle tap a move or use keys 1 to 7. Win and your critter levels up (twice if the wild one was stronger) and goes back in the machine, and the wild critter you beat jumps in too, at its own level, ready to be grabbed.</li>
@@ -304,8 +304,8 @@ const carriage=part(scene,G.box,'#ffcf4a|metal',[0,8.12,0],[.8,.4,.8]);
 const cable=new T.Mesh(G.cyl,mat('#3a3a40|metal'));scene.add(cable);
 const head=new T.Group();head.scale.setScalar(CS);scene.add(head);
 part(head,G.cyl,'#ffcf4a|metal',[0,0,0],[.45,.5,.45]);part(head,G.sph,'#ffe27a|metal',[0,.25,0],[.3,.2,.3]);
-const TIPA=[];let TIPS=[];
-const prongs=[];for(let i=0;i<3;i++){const o=new T.Group();o.rotation.y=i*Math.PI*2/3+Math.PI/6;head.add(o);const inner=new T.Group();inner.position.set(.45,-.25,0);o.add(inner);part(inner,G.box,'#d8dde5|metal',[0,-.75,0],[.14,1.5,.14]);const lo=new T.Group();lo.position.y=-1.5;lo.rotation.z=-1.1;inner.add(lo);part(lo,G.box,'#d8dde5|metal',[0,-.3,0],[.13,.6,.13]);const tip=new T.Object3D();tip.position.y=-.6;lo.add(tip);const mid=new T.Object3D();mid.position.y=-.9;inner.add(mid);TIPA.push(tip,mid);prongs.push(inner)}
+const TIPA=[],PA=[.75,.75,.75],CONT=[0,0,0];let TIPS=[];
+const prongs=[];for(let i=0;i<3;i++){const o=new T.Group();o.rotation.y=i*Math.PI*2/3+Math.PI/6;head.add(o);const inner=new T.Group();inner.position.set(.45,-.25,0);o.add(inner);part(inner,G.box,'#d8dde5|metal',[0,-.75,0],[.14,1.5,.14]);const lo=new T.Group();lo.position.y=-1.5;lo.rotation.z=-1.1;inner.add(lo);part(lo,G.box,'#d8dde5|metal',[0,-.3,0],[.13,.6,.13]);const an=[];for(const [g,y] of [[inner,-.6],[inner,-1.05],[inner,-1.5],[lo,-.3],[lo,-.6]]){const a=new T.Object3D();a.position.y=y;g.add(a);an.push(a)}TIPA.push(an);prongs.push(inner)}
 const UP=new T.Vector3(0,1,0);
 const laser=new T.Mesh(G.cyl,new T.MeshBasicMaterial({color:'#ff2448',transparent:true,opacity:.55}));scene.add(laser);
 const dot=new T.Mesh(new T.CircleGeometry(.24,24),new T.MeshBasicMaterial({color:'#ff2448',transparent:true,opacity:.85,depthTest:false}));dot.rotation.x=-Math.PI/2;dot.renderOrder=6;scene.add(dot);
@@ -411,21 +411,26 @@ function topUnder(x,z){let top=null;for(const c of state.stock){if(c.held)contin
 
 /* ---------- claw logic ---------- */
 function drop(){if(claw.phase!=='idle'||inBattle||!state.stock.length)return;let top=R;for(const c of state.stock){if(c.held)continue;const d=Math.hypot(c.x-claw.hx,c.z-claw.hz);if(d<R*.9)top=Math.max(top,c.y);else if(d<R*1.5)top=Math.max(top,c.y+(R*1.5-d)/(R*.6)*R*.55-R*.25)}claw.stopY=top+HO;claw.phase='down';claw.open=1;claw.target=null;state.plays++;msg('Here goes…')}
+function closeProngs(){const want=.3+claw.open*.45,c=claw.target;if(c)head.updateMatrixWorld(true);
+ for(let i=0;i<3;i++){const prev=PA[i];if(want>=prev)continue;if(!c){PA[i]=want;continue}
+  prongs[i].rotation.z=want;prongs[i].updateMatrixWorld(true);let hit=false;for(const a of TIPA[i]){const q=a.getWorldPosition(new T.Vector3());if(Math.hypot(q.x-c.x,q.y-c.y,q.z-c.z)<R*1.1)hit=true}
+  CONT[i]=hit;if(hit)prongs[i].rotation.z=prev;else PA[i]=want}}
 function findTarget(){let best=null,bd=1e9;for(const c of state.stock){if(c.held)continue;const d=Math.hypot(c.x-claw.hx,c.z-claw.hz);if(d<R&&Math.abs(c.y-(claw.y-HO))<R*.95&&d<bd){best=c;bd=d}}return best}
 /* grip strength: how centred the grab is and how heavy the blob is. A weak grip lets the blob slide down between the prongs */
-function tryGrab(){const best=findTarget();if(!best){claw.open=0;msg('Missed! The claw closed on thin air.');return}
- const d=Math.hypot(best.x-claw.hx,best.z-claw.hz),n=SP[best.sp].name;claw.g=clamp(1-(d/R)*1.1-best.lv/90+(Math.random()-.5)*.2,.05,1);claw.slide=(1-claw.g)*.2;claw.off={x:best.x-claw.hx,z:best.z-claw.hz,y:best.y-(claw.y-HO)};
+function tryGrab(){const best=claw.target&&!claw.target.held&&Math.hypot(claw.target.x-claw.hx,claw.target.z-claw.hz)<R*1.1?claw.target:null,cc=CONT.reduce((a,b)=>a+b,0);claw.target=null;
+ if(!best||cc<2){claw.open=0;msg(best?`The claw just nudged ${SP[best.sp].name}. Try again!`:'Missed! The claw closed on thin air.');return}
+ const d=Math.hypot(best.x-claw.hx,best.z-claw.hz),n=SP[best.sp].name;claw.g=clamp((1-(d/R)*1.1-best.lv/90+(Math.random()-.5)*.2)*(cc===3?1:.7),.05,1);claw.hold=PA.slice();claw.slide=(1-claw.g)*.2;claw.off={x:best.x-claw.hx,z:best.z-claw.hz,y:best.y-(claw.y-HO)};
  best.held=true;claw.held=best;msg(claw.g>.7?`Got hold of ${n}!`:claw.g>.45?`${n} is wobbling in the claw…`:`${n} is barely hanging on!`)}
 
 
 function update(dt){const v=4.2;let cvx=0,cvz=0,dvx=0,dvz=0;
- TIPS=[];if((claw.phase==='down'||claw.phase==='grab'||claw.phase==='up')&&claw.y<HOME-.05){head.updateMatrixWorld(true);for(const a of TIPA)TIPS.push(a.getWorldPosition(new T.Vector3()))}
+ TIPS=[];if((claw.phase==='down'||claw.phase==='grab'||claw.phase==='up')&&claw.y<HOME-.05){head.updateMatrixWorld(true);for(const an of TIPA)for(const a of an)TIPS.push(a.getWorldPosition(new T.Vector3()))}
  physics(dt);
  switch(claw.phase){
   case 'idle':{let ix=btn.x+(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),iz=btn.z+(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);const L=Math.hypot(ix,iz);if(L>1){ix/=L;iz/=L}
    const cy=Math.cos(yaw),sy=Math.sin(yaw);claw.x=clamp(claw.x+(ix*cy+iz*sy)*v*dt,-BX+.7,BX-.7);claw.z=clamp(claw.z+(-ix*sy+iz*cy)*v*dt,-BZ+.7,BZ-.7);claw.y=HOME;break}
   case 'down':claw.y-=4.5*dt;if(claw.y<=claw.stopY){claw.y=claw.stopY;claw.phase='grab';claw.t=0}break;
-  case 'grab':if(claw.t===0)claw.target=findTarget();claw.t+=dt;claw.open=Math.max(claw.target?.2:0,1-claw.t/.55);if(claw.t>=.65){tryGrab();claw.phase='up';claw.t=0}break;
+  case 'grab':if(claw.t===0){claw.target=findTarget();CONT.fill(0)}claw.t+=dt;claw.open=Math.max(0,1-claw.t/.6);closeProngs();if(claw.t>=.75){tryGrab();claw.phase='up';claw.t=0}break;
   case 'up':claw.y+=3.2*dt;if(claw.y>=HOME){claw.y=HOME;if(claw.held)claw.slide+=(1-claw.g)*.25;claw.phase=claw.held?'carry':'reopen';claw.t=0}break;
 
   case 'reopen':claw.t+=dt;claw.open=Math.max(claw.open,Math.min(1,claw.t/.3));if(claw.t>.35)claw.phase='idle';break;
@@ -433,19 +438,19 @@ function update(dt){const v=4.2;let cvx=0,cvz=0,dvx=0,dvz=0;
   case 'release':claw.t+=dt;claw.open=Math.max(claw.open,Math.min(1,claw.t/.25));if(claw.held&&claw.t>.12){const c=claw.held;claw.held=null;c.held=false;c.lab.visible=false;state.stock=state.stock.filter(k=>k!==c);prize={c,vy:0};renderList();msg(`You won ${SP[c.sp].name} Lv ${c.lv}! Get ready to battle…`)}if(claw.t>.4)claw.phase='idle';break;
  }
  {if(claw.lx==null){claw.lx=claw.x;claw.lz=claw.z}const id=1/Math.max(dt,1e-4);cvx=(claw.x-claw.lx)*id;cvz=(claw.z-claw.lz)*id;dvx=cvx-claw.lvx;dvz=cvz-claw.lvz;claw.lx=claw.x;claw.lz=claw.z;claw.lvx=cvx;claw.lvz=cvz;
-  const L=Math.max(.8,8.1-claw.y),k=9.8/L,damp=claw.phase==='down'||claw.phase==='grab'?4.5:1.1;
-  sw.vx+=(-k*sw.x-damp*sw.vx)*dt-dvx*.28;sw.vz+=(-k*sw.z-damp*sw.vz)*dt-dvz*.28;sw.x=clamp(sw.x+sw.vx*dt,-.55,.55);sw.z=clamp(sw.z+sw.vz*dt,-.55,.55);claw.hx=claw.x+sw.x;claw.hz=claw.z+sw.z}
+  const L=Math.max(.8,8.1-claw.y),k=9.8/L,damp=claw.phase==='down'||claw.phase==='grab'?5:2.4;
+  sw.vx+=(-k*sw.x-damp*sw.vx)*dt-dvx*.16;sw.vz+=(-k*sw.z-damp*sw.vz)*dt-dvz*.16;sw.x=clamp(sw.x+sw.vx*dt,-.3,.3);sw.z=clamp(sw.z+sw.vz*dt,-.3,.3);claw.hx=claw.x+sw.x;claw.hz=claw.z+sw.z}
  if(claw.held){const c=claw.held,o=claw.off;
-  if(claw.phase==='up'||claw.phase==='carry'){claw.slide+=(1-claw.g)*(.3*dt+Math.min(.08,(Math.abs(dvx)+Math.abs(dvz))*.01));const pull=Math.min(1,claw.g*1.5*dt);o.x-=o.x*pull;o.z-=o.z*pull;o.y-=o.y*Math.min(1,4*dt)}
+  if(claw.phase==='up'||claw.phase==='carry'){claw.slide+=(1-claw.g)*(.3*dt+Math.min(.08,(Math.abs(dvx)+Math.abs(dvz))*.01));const pull=Math.min(1,claw.g*.4*dt);o.x-=o.x*pull;o.z-=o.z*pull}
   if(claw.slide>.55&&claw.phase!=='release'){c.held=false;claw.held=null;still(c);c.px=c.x-cvx*dt/3;c.pz=c.z-cvz*dt/3;claw.open=.35;msg(`Oh no, ${SP[c.sp].name} slipped out of the claw!`)}
-  else{c.x=claw.hx+o.x;c.z=claw.hz+o.z;c.y=claw.y-HO+o.y-claw.slide*.9;still(c)}}
+  else{c.x=claw.hx+o.x;c.z=claw.hz+o.z;c.y=claw.y-HO+o.y-claw.slide*.6;still(c)}}
  if(prize){const c=prize.c;prize.vy+=22*dt;c.y-=prize.vy*dt;c.x+=(CHC.x-c.x)*Math.min(1,dt*8);c.z+=(CHC.z-c.z)*Math.min(1,dt*8);if(c.y<-2.6){prize=null;detach(c);setTimeout(()=>startBattle(c),250)}}
 }
 function sync(t){
  for(const c of state.stock.concat(prize?[prize.c]:[])){c.obj.position.set(c.x,c.y,c.z);blink(c.model,t+c.id*1.37);const m=c.model;if(c.held&&claw.off){const o=claw.off;m.rotation.x+=((c.rx||0)-o.z*1.1-sw.z*.5-m.rotation.x)*.2;m.rotation.z+=((c.tz||0)+o.x*1.1+sw.x*.5+Math.sin(t*9)*.07*(1-claw.g)-m.rotation.z)*.2}else{m.rotation.x+=((c.rx||0)-m.rotation.x)*.1;m.rotation.z+=((c.tz||0)-m.rotation.z)*.1}}
  bar.position.z=claw.z;carriage.position.set(claw.x,8.12,claw.z);head.position.set(claw.hx,claw.y,claw.hz);
  {const top=new T.Vector3(claw.hx,claw.y+.3*CS,claw.hz),piv=new T.Vector3(claw.x,8.0,claw.z),dir=piv.clone().sub(top),len=Math.max(.01,dir.length());dir.normalize();head.quaternion.setFromUnitVectors(UP,dir);cable.quaternion.setFromUnitVectors(UP,dir);cable.scale.set(.04,len,.04);cable.position.copy(top).addScaledVector(dir,len/2)}
- for(const p of prongs)p.rotation.z=.3+claw.open*.45;
+ for(let i=0;i<3;i++){if(claw.held&&claw.hold)PA[i]=claw.hold[i]+claw.slide*.35;else if(claw.phase!=='grab')PA[i]=.3+claw.open*.45;prongs[i].rotation.z=PA[i]}
  const idle=claw.phase==='idle';laser.visible=dot.visible=idle;
  if(idle){let top=0;if(inChute(claw.hx,claw.hz)||(claw.hx<CH.x1&&claw.hz>CH.z0))top=-.05;for(const c of state.stock){if(c.held)continue;const d=Math.hypot(c.x-claw.hx,c.z-claw.hz);if(d<R)top=Math.max(top,c.y+Math.sqrt(R*R-d*d))}
   const yb=claw.y-.25*CS,l=Math.max(.01,yb-top);laser.scale.set(.045,l,.045);laser.position.set(claw.hx,top+l/2,claw.hz);dot.position.set(claw.hx,top+.02,claw.hz)}
