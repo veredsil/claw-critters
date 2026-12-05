@@ -213,7 +213,6 @@ const T=THREE;
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas:$('cv'),antialias:true})}catch(e){$('loading').hidden=true;$('nogl').hidden=false;throw e}
 renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-const ENV=makeEnv(renderer);
 
 /* ---------- shared look ---------- */
 /* realistic look: soft lighting from a studio-style environment map, plush fabric, glossy eyes, chrome and gold metal */
@@ -226,11 +225,11 @@ const FUZZ=(()=>{const c=document.createElement('canvas');c.width=c.height=128;c
 const KIND={plush:{roughness:.95,metalness:0,bumpMap:FUZZ,bumpScale:.02},gloss:{roughness:.15,metalness:0},paint:{roughness:.35,metalness:.1},metal:{roughness:.25,metalness:1},matte:{roughness:.9,metalness:0}};
 const gm=new T.DataTexture(new Uint8Array([110,110,110,255,185,185,185,255,255,255,255,255]),3,1,T.RGBAFormat);gm.minFilter=gm.magFilter=T.NearestFilter;gm.needsUpdate=true;
 const OUT=new T.MeshBasicMaterial({color:0x2b1630,side:T.BackSide});let TOON=false;const TOONC={};
-const MC={};const mat=key=>{if(TOON)return TOONC[key]||(TOONC[key]=new T.MeshToonMaterial({color:new T.Color(key),gradientMap:gm}));if(MC[key])return MC[key];const [c,k='plush']=key.split('|');return MC[key]=new T.MeshStandardMaterial(Object.assign({color:new T.Color(c),envMapIntensity:ENVI},KIND[k]))};
+const MC={};const mat=key=>{key=key.split('|')[0];return TOONC[key]||(TOONC[key]=new T.MeshToonMaterial({color:new T.Color(key),gradientMap:gm}));if(MC[key])return MC[key];const [c,k='plush']=key.split('|');return MC[key]=new T.MeshStandardMaterial(Object.assign({color:new T.Color(c),envMapIntensity:ENVI},KIND[k]))};
 let ENVI=.5;const envI=v=>{ENVI=v;for(const k in MC)MC[k].envMapIntensity=v};
 
 const G={sph:new T.SphereGeometry(1,28,20),sm:new T.SphereGeometry(1,14,10),cone:new T.ConeGeometry(1,1,18),cyl:new T.CylinderGeometry(1,1,1,16),box:new T.BoxGeometry(1,1,1),tor:new T.TorusGeometry(1,.3,10,24),arc:new T.TorusGeometry(1,.25,6,14,Math.PI),dod:new T.DodecahedronGeometry(1),oct:new T.OctahedronGeometry(1)};
-function part(par,g,col,p=[0,0,0],s=[1,1,1],r=[0,0,0],o=true){const m=new T.Mesh(g,mat(col));m.position.set(...p);m.scale.set(...s);m.rotation.set(...r);m.castShadow=true;if(TOON&&o){const e=new T.Mesh(g,OUT);e.scale.setScalar(1.08);m.add(e)}else m.receiveShadow=true;par.add(m);return m}
+function part(par,g,col,p=[0,0,0],s=[1,1,1],r=[0,0,0],o=true){const m=new T.Mesh(g,mat(col));m.position.set(...p);m.scale.set(...s);m.rotation.set(...r);m.castShadow=true;if(o){const e=new T.Mesh(g,OUT);e.scale.setScalar(1.08);m.add(e)}par.add(m);return m}
 
 /* ---------- 3D critter models (unit radius, facing +z) ---------- */
 function buildCritter(s){TOON=true;try{
@@ -280,34 +279,32 @@ const XMIN=-BX+R+.05,XMAX=BX-R-.05,ZMIN=-BZ+R+.05,ZMAX=BZ-R-.05,HOME=7.0;
 const inChute=(x,z)=>x<CH.x1+R+.1&&z>CH.z0-R-.1;
 const scene=new T.Scene();scene.background=new T.Color('#c22646');
 const cam=new T.PerspectiveCamera(38,1,.1,100);
-scene.environment=ENV;scene.add(new T.HemisphereLight(0xffffff,0xffb3c8,.32));
-for(const x of [-2.6,2.6]){const pl=new T.PointLight(0xfff1d6,.28,14);pl.position.set(x,8.3,.4);scene.add(pl)}
-const key=new T.DirectionalLight(0xffffff,.32);key.position.set(-6,10,12);scene.add(key);
-const topL=new T.DirectionalLight(0xffffff,.4);topL.position.set(0,20,.01);topL.castShadow=true;topL.shadow.mapSize.set(2048,2048);topL.shadow.radius=3;Object.assign(topL.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});scene.add(topL,topL.target);
+scene.add(new T.HemisphereLight(0xffffff,0xffb3c8,.62));
+const key=new T.DirectionalLight(0xffffff,.5);key.position.set(-6,10,12);scene.add(key);
+const topL=new T.DirectionalLight(0xffffff,.45);topL.position.set(0,20,.01);topL.castShadow=true;topL.shadow.mapSize.set(1024,1024);Object.assign(topL.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});scene.add(topL,topL.target);
 const box=(w,h,d,col,p,o)=>{const m=new T.Mesh(G.box,o&&o.m||mat(col));m.scale.set(w,h,d);m.position.set(...p);m.receiveShadow=!(o&&o.m);scene.add(m);return m};
 // back wall art
 {const c=document.createElement('canvas');c.width=512;c.height=512;const g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,512);gr.addColorStop(0,'#e6fffb');gr.addColorStop(1,'#8fd8d0');g.fillStyle=gr;g.fillRect(0,0,512,512);g.fillStyle='rgba(255,255,255,.5)';for(let y=0;y<9;y++)for(let x=0;x<9;x++){g.beginPath();g.arc(x*64+(y%2)*32,y*64,9,0,7);g.fill()}
- const m=new T.Mesh(new T.PlaneGeometry(BX*2+.4,9.4),new T.MeshStandardMaterial({map:new T.CanvasTexture(c),roughness:.6}));m.position.set(0,4.5,-BZ-.15);m.receiveShadow=true;scene.add(m)}
-const glassM=new T.MeshStandardMaterial({color:'#dff8ff',transparent:true,opacity:.2,roughness:.04,metalness:.2,envMapIntensity:2.2,side:T.DoubleSide,depthWrite:false});
-{const f=new T.Mesh(new T.PlaneGeometry(BX*2+.6,9.6),new T.MeshStandardMaterial({color:'#ffffff',transparent:true,opacity:.06,roughness:.03,metalness:.3,envMapIntensity:2.5,depthWrite:false}));f.position.set(0,4.5,BZ+.4);scene.add(f)}
+ const m=new T.Mesh(new T.PlaneGeometry(BX*2+.4,9.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));m.position.set(0,4.5,-BZ-.15);scene.add(m)}
+const glassM=new T.MeshBasicMaterial({color:'#bff3ee',transparent:true,opacity:.28,side:T.DoubleSide,depthWrite:false});
 for(const sx of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(BZ*2+.3,9.4),glassM);m.rotation.y=Math.PI/2;m.position.set(sx*(BX+.15),4.5,0);scene.add(m)}
-box(BX*2-2,.3,BZ*2,'#f0628f',[1,-.15,0]);box(2,.3,BZ*2-2,'#f0628f',[-BX+1,-.15,-1]);
+box(BX*2-2,.3,BZ*2,'#ff8fb3',[1,-.15,0]);box(2,.3,BZ*2-2,'#ff8fb3',[-BX+1,-.15,-1]);
 box(2,3,2,'#170919',[-BX+1,-1.55,BZ-1],{m:new T.MeshBasicMaterial({color:'#170919'})});
-const acry=new T.MeshStandardMaterial({color:'#e8fbff',transparent:true,opacity:.35,roughness:.05,metalness:.2,envMapIntensity:2,depthWrite:false});
+const acry=new T.MeshPhongMaterial({color:'#e8fbff',transparent:true,opacity:.4,depthWrite:false,shininess:90});
 box(.08,1.5,2,0,[CH.x1,.75,CHC.z],{m:acry});box(2,1.5,.08,0,[CHC.x,.75,CH.z0],{m:acry});
-for(const sx of [-1,1])for(const sz of [-1,1])box(.35,9.8,.35,'#d82a4b|paint',[sx*(BX+.3),4.4,sz*(BZ+.2)]);
-box(BX*2+1,.7,BZ*2+.8,'#d82a4b|paint',[0,9.2,0]);box(BX*2-.4,.08,.5,0,[0,8.83,0],{m:new T.MeshBasicMaterial({color:'#fffbe0'})});
-box(BX*2+1,3,.35,'#d82a4b|paint',[0,-1.6,BZ+.3]);box(2.1,1.3,.06,'#ffcf4a|metal',[CHC.x,-1.2,BZ+.5]);box(1.8,1.05,.08,0,[CHC.x,-1.2,BZ+.52],{m:new T.MeshBasicMaterial({color:'#170919'})});
+for(const sx of [-1,1])for(const sz of [-1,1])box(.35,9.8,.35,'#d82a4b',[sx*(BX+.3),4.4,sz*(BZ+.2)]);
+box(BX*2+1,.7,BZ*2+.8,'#d82a4b',[0,9.2,0]);box(BX*2-.4,.08,.5,0,[0,8.83,0],{m:new T.MeshBasicMaterial({color:'#fffbe0'})});
+box(BX*2+1,3,.35,'#d82a4b',[0,-1.6,BZ+.3]);box(2.1,1.3,.06,'#ffc23d',[CHC.x,-1.2,BZ+.5]);box(1.8,1.05,.08,0,[CHC.x,-1.2,BZ+.52],{m:new T.MeshBasicMaterial({color:'#170919'})});
 {const s=pill('Prize ▼',200,64,'#2b1630','#ffc23d',34);s.scale.set(1.5,.48,1);s.position.set(CHC.x,1.9,CHC.z);s.renderOrder=4;scene.add(s)}
 // gantry + claw
-for(const sx of [-1,1])box(.2,.2,BZ*2+.2,'#9aa0aa|metal',[sx*(BX+.05),8.3,0]);
-const bar=box(BX*2+.2,.22,.28,'#9aa0aa|metal',[0,8.3,0]);
-const carriage=part(scene,G.box,'#ffcf4a|metal',[0,8.12,0],[.8,.4,.8]);
-const cable=new T.Mesh(G.cyl,mat('#3a3a40|metal'));scene.add(cable);
+for(const sx of [-1,1])box(.2,.2,BZ*2+.2,'#4a2440',[sx*(BX+.05),8.3,0]);
+const bar=box(BX*2+.2,.22,.28,'#4a2440',[0,8.3,0]);
+const carriage=part(scene,G.box,'#ffc23d',[0,8.12,0],[.8,.4,.8]);
+const cable=new T.Mesh(G.cyl,mat('#4a2440'));scene.add(cable);
 const head=new T.Group();head.scale.setScalar(CS);scene.add(head);
-part(head,G.cyl,'#ffcf4a|metal',[0,0,0],[.45,.5,.45]);part(head,G.sph,'#ffe27a|metal',[0,.25,0],[.3,.2,.3]);
+part(head,G.cyl,'#ffc23d',[0,0,0],[.45,.5,.45]);part(head,G.sph,'#ffe27a',[0,.25,0],[.3,.2,.3]);
 const TIPA=[],PA=[.75,.75,.75],CONT=[0,0,0];let TIPS=[];
-const prongs=[];for(let i=0;i<3;i++){const o=new T.Group();o.rotation.y=i*Math.PI*2/3+Math.PI/6;head.add(o);const inner=new T.Group();inner.position.set(.45,-.25,0);o.add(inner);part(inner,G.box,'#d8dde5|metal',[0,-.75,0],[.14,1.5,.14]);const lo=new T.Group();lo.position.y=-1.5;lo.rotation.z=-1.1;inner.add(lo);part(lo,G.box,'#d8dde5|metal',[0,-.3,0],[.13,.6,.13]);const an=[];for(const [g,y] of [[inner,-.6],[inner,-1.05],[inner,-1.5],[lo,-.3],[lo,-.6]]){const a=new T.Object3D();a.position.y=y;g.add(a);an.push(a)}TIPA.push(an);prongs.push(inner)}
+const prongs=[];for(let i=0;i<3;i++){const o=new T.Group();o.rotation.y=i*Math.PI*2/3+Math.PI/6;head.add(o);const inner=new T.Group();inner.position.set(.45,-.25,0);o.add(inner);part(inner,G.box,'#ffc23d',[0,-.75,0],[.14,1.5,.14]);const lo=new T.Group();lo.position.y=-1.5;lo.rotation.z=-1.1;inner.add(lo);part(lo,G.box,'#ffc23d',[0,-.3,0],[.13,.6,.13]);const an=[];for(const [g,y] of [[inner,-.6],[inner,-1.05],[inner,-1.5],[lo,-.3],[lo,-.6]]){const a=new T.Object3D();a.position.y=y;g.add(a);an.push(a)}TIPA.push(an);prongs.push(inner)}
 const UP=new T.Vector3(0,1,0);
 const laser=new T.Mesh(G.cyl,new T.MeshBasicMaterial({color:'#ff2448',transparent:true,opacity:.55}));scene.add(laser);
 const dot=new T.Mesh(new T.CircleGeometry(.24,24),new T.MeshBasicMaterial({color:'#ff2448',transparent:true,opacity:.85,depthTest:false}));dot.rotation.x=-Math.PI/2;dot.renderOrder=6;scene.add(dot);
@@ -315,9 +312,8 @@ const dot=new T.Mesh(new T.CircleGeometry(.24,24),new T.MeshBasicMaterial({color
 /* ---------- battle scene ---------- */
 const bScene=new T.Scene();bScene.background=new T.Color('#8fd8ff');bScene.fog=new T.Fog('#cdeeff',16,45);
 const bcam=new T.PerspectiveCamera(42,1,.1,120);bcam.position.set(.5,3.7,10.2);bcam.lookAt(.25,.9,-.3);
-bScene.environment=ENV;const bHemi=new T.HemisphereLight(0xffffff,0x9be27a,.4);bScene.add(bHemi);
+const bHemi=new T.HemisphereLight(0xffffff,0x9be27a,.65);bScene.add(bHemi);
 const skyGeo=new T.SphereGeometry(90,32,16);skyGeo.setAttribute('color',new T.BufferAttribute(new Float32Array(skyGeo.attributes.position.count*3),3));
-bScene.add(new T.Mesh(skyGeo,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide,fog:false,depthWrite:false})));
 function paintSky(top,hor){const a=new T.Color(top),b=new T.Color(hor),c=new T.Color(),p=skyGeo.attributes.position,col=skyGeo.attributes.color;for(let i=0;i<p.count;i++){c.copy(b).lerp(a,clamp(p.getY(i)/90*1.7,0,1));col.setXYZ(i,c.r,c.g,c.b)}col.needsUpdate=true}
 const bDir=new T.DirectionalLight(0xffffff,.6);bDir.position.set(-5,12,8);bDir.castShadow=true;bDir.shadow.mapSize.set(2048,2048);bDir.shadow.radius=3;Object.assign(bDir.shadow.camera,{left:-8,right:8,top:8,bottom:-8});bScene.add(bDir);
 const BM={};const bmat=c=>BM[c]||(BM[c]=new T.MeshBasicMaterial({color:new T.Color(c)}));
@@ -357,7 +353,7 @@ const MAPS=[
 ];
 let env=null,mapI=0,motes=null;
 function setMap(i){const M=MAPS[i];mapI=i;if(env)bScene.remove(env);env=new T.Group();bScene.add(env);
- bScene.background=new T.Color(M.sky);bScene.fog=new T.Fog(M.fog,16,48);bHemi.color.set(M.hemi[0]);bHemi.groundColor.set(M.hemi[1]);bHemi.intensity=M.hemi[2]*.6;bDir.intensity=M.dir*1.1;paintSky(M.sky,M.fog);envI(M.dir<.45?.22:.5);
+ bScene.background=new T.Color(M.sky);bScene.fog=new T.Fog(M.fog,16,48);bHemi.color.set(M.hemi[0]);bHemi.groundColor.set(M.hemi[1]);bHemi.intensity=M.hemi[2];bDir.intensity=M.dir;paintSky(M.sky,M.fog);envI(M.dir<.45?.22:.5);
  const add=(g,c,p,sc,basic,r)=>{const m=new T.Mesh(g,basic?bmat(c):mat(c));m.position.set(...p);m.scale.set(...sc);if(r)m.rotation.set(...r);if(!basic)m.castShadow=true;env.add(m);return m};
  const gr=new T.Mesh(GROUND,mat(M.ground));gr.position.y=-.2;gr.receiveShadow=true;env.add(gr);
  for(const k in SPOT){const p=part(env,G.cyl,M.pad,[SPOT[k].x,.1,SPOT[k].z],[1.5,.2,1.5]);p.receiveShadow=true}
@@ -379,7 +375,7 @@ const youTag=pill('You ▼',176,64,'#1f6fe0','#ffffff',36);youTag.scale.set(1.25
 /* ---------- icons rendered from the same 3D models ---------- */
 let ICON=[];
 function makeIcons(){let r2;try{r2=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){ICON=SP.map(()=>'');return}
- r2.setSize(128,128);const s=new T.Scene();s.environment=makeEnv(r2);s.add(new T.HemisphereLight(0xffffff,0xffc0d0,.4));const d=new T.DirectionalLight(0xffffff,.55);d.position.set(-3,5,8);s.add(d);const c=new T.PerspectiveCamera(30,1,.1,50);c.position.set(1.4,1.1,6.4);c.lookAt(0,.25,0);
+ r2.setSize(128,128);const s=new T.Scene();s.add(new T.HemisphereLight(0xffffff,0xffc0d0,.75));const d=new T.DirectionalLight(0xffffff,.55);d.position.set(-3,5,8);s.add(d);const c=new T.PerspectiveCamera(30,1,.1,50);c.position.set(1.4,1.1,6.4);c.lookAt(0,.25,0);
  ICON=SP.map(sp=>{const m=buildCritter(sp);m.rotation.y=.35;s.add(m);r2.render(s,c);const u=r2.domElement.toDataURL();s.remove(m);return u});r2.dispose();r2.forceContextLoss&&r2.forceContextLoss()}
 
 /* ---------- state ---------- */
