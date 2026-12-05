@@ -164,7 +164,7 @@ th,td{text-align:left;padding:5px 6px;border-bottom:1px solid color-mix(in srgb,
         <li>Move the claw with the arrow pad, the arrow keys or W A S D. The red laser shows exactly where the claw will land.</li>
         <li>Press Drop, Space or Enter to grab. Drag the glass sideways to turn the machine and check your aim from another side.</li>
         <li>Every critter you put in starts at Lv 5. Win a battle and it gains 2 levels, or 3 if the wild critter was stronger. A loss gives no levels.</li>
-        <li>The claw works like a real one: the prongs close until they touch the blob, and they loosen as the claw lifts. Aim for the middle so all three prongs grip it. Off-centre grabs slip out, and heavy high-level blobs are harder to hold.</li>
+        <li>The claw works like a real one: the prongs close until they touch the blob, and they loosen as the claw lifts. Aim near the middle for the best grip. Grabs far off to the side can slip out, and high-level blobs are a bit harder to hold.</li>
         <li>A critter dropped in the prize chute fights a wild critter between 2 levels below and 3 levels above it.</li>
         <li>Every critter has its own moves and learns new ones at levels 10, 20 and 32. Moves can burn, stun, heal, hit several times, strike first or change attack and defense. Big moves only have 5 uses per battle.</li>
         <li>In battle tap a move or use keys 1 to 7. Win and your critter levels up (twice if the wild one was stronger) and goes back in the machine, and the wild critter you beat jumps in too, at its own level, ready to be grabbed.</li>
@@ -413,11 +413,11 @@ function closeProngs(){const want=.3+claw.open*.45,c=claw.target;if(c)head.updat
  for(let i=0;i<3;i++){const prev=PA[i];if(want>=prev)continue;if(!c){PA[i]=want;continue}
   prongs[i].rotation.z=want;prongs[i].updateMatrixWorld(true);let hit=false;for(const a of TIPA[i]){const q=a.getWorldPosition(new T.Vector3());if(Math.hypot(q.x-c.x,q.y-c.y,q.z-c.z)<R*1.1)hit=true}
   CONT[i]=hit;if(hit)prongs[i].rotation.z=prev;else PA[i]=want}}
-function findTarget(){let best=null,bd=1e9;for(const c of state.stock){if(c.held)continue;const d=Math.hypot(c.x-claw.hx,c.z-claw.hz);if(d<R&&Math.abs(c.y-(claw.y-HO))<R*.95&&d<bd){best=c;bd=d}}return best}
+function findTarget(){let best=null,bd=1e9;for(const c of state.stock){if(c.held)continue;const d=Math.hypot(c.x-claw.hx,c.z-claw.hz);if(d<R*1.2&&Math.abs(c.y-(claw.y-HO))<R*.95&&d<bd){best=c;bd=d}}return best}
 /* grip strength: how centred the grab is and how heavy the blob is. A weak grip lets the blob slide down between the prongs */
 function tryGrab(){const best=claw.target&&!claw.target.held&&Math.hypot(claw.target.x-claw.hx,claw.target.z-claw.hz)<R*1.1?claw.target:null,cc=CONT.reduce((a,b)=>a+b,0);claw.target=null;
- if(!best||cc<2){claw.open=0;msg(best?`The claw just nudged ${SP[best.sp].name}. Try again!`:'Missed! The claw closed on thin air.');return}
- const d=Math.hypot(best.x-claw.hx,best.z-claw.hz),n=SP[best.sp].name;claw.g=clamp((1-(d/R)*1.1-best.lv/90+(Math.random()-.5)*.2)*(cc===3?1:.7),.05,1);claw.hold=PA.slice();claw.slide=(1-claw.g)*.2;claw.off={x:best.x-claw.hx,z:best.z-claw.hz,y:best.y-(claw.y-HO)};
+ if(!best||cc<1){claw.open=0;msg(best?`The claw just nudged ${SP[best.sp].name}. Try again!`:'Missed! The claw closed on thin air.');return}
+ const d=Math.hypot(best.x-claw.hx,best.z-claw.hz),n=SP[best.sp].name;claw.g=clamp((1.05-(d/R)*.7-best.lv/160+(Math.random()-.5)*.1)*(cc===3?1:cc===2?.9:.65),.05,1);claw.hold=PA.slice();claw.slide=(1-claw.g)*.1;claw.off={x:best.x-claw.hx,z:best.z-claw.hz,y:best.y-(claw.y-HO)};
  best.held=true;claw.held=best;msg(claw.g>.7?`Got hold of ${n}!`:claw.g>.45?`${n} is wobbling in the claw…`:`${n} is barely hanging on!`)}
 
 
@@ -429,7 +429,7 @@ function update(dt){const v=4.2;let cvx=0,cvz=0,dvx=0,dvz=0;
    const cy=Math.cos(yaw),sy=Math.sin(yaw);claw.x=clamp(claw.x+(ix*cy+iz*sy)*v*dt,-BX+.7,BX-.7);claw.z=clamp(claw.z+(-ix*sy+iz*cy)*v*dt,-BZ+.7,BZ-.7);claw.y=HOME;break}
   case 'down':claw.y-=4.5*dt;if(claw.y<=claw.stopY){claw.y=claw.stopY;claw.phase='grab';claw.t=0}break;
   case 'grab':if(claw.t===0){claw.target=findTarget();CONT.fill(0)}claw.t+=dt;claw.open=Math.max(0,1-claw.t/.6);closeProngs();if(claw.t>=.75){tryGrab();claw.phase='up';claw.t=0}break;
-  case 'up':claw.y+=3.2*dt;if(claw.y>=HOME){claw.y=HOME;if(claw.held)claw.slide+=(1-claw.g)*.25;claw.phase=claw.held?'carry':'reopen';claw.t=0}break;
+  case 'up':claw.y+=3.2*dt;if(claw.y>=HOME){claw.y=HOME;if(claw.held)claw.slide+=(1-claw.g)*.12;claw.phase=claw.held?'carry':'reopen';claw.t=0}break;
 
   case 'reopen':claw.t+=dt;claw.open=Math.max(claw.open,Math.min(1,claw.t/.3));if(claw.t>.35)claw.phase='idle';break;
   case 'carry':{const dx=CHC.x-claw.x,dz=CHC.z-claw.z,d=Math.hypot(dx,dz);if(d<.02){claw.phase='release';claw.t=0}else{const k=Math.min(d,v*dt)/d;claw.x+=dx*k;claw.z+=dz*k}break}
@@ -439,7 +439,7 @@ function update(dt){const v=4.2;let cvx=0,cvz=0,dvx=0,dvz=0;
   const L=Math.max(.8,8.1-claw.y),k=9.8/L,damp=claw.phase==='down'||claw.phase==='grab'?5:2.4;
   sw.vx+=(-k*sw.x-damp*sw.vx)*dt-dvx*.16;sw.vz+=(-k*sw.z-damp*sw.vz)*dt-dvz*.16;sw.x=clamp(sw.x+sw.vx*dt,-.3,.3);sw.z=clamp(sw.z+sw.vz*dt,-.3,.3);claw.hx=claw.x+sw.x;claw.hz=claw.z+sw.z}
  if(claw.held){const c=claw.held,o=claw.off;
-  if(claw.phase==='up'||claw.phase==='carry'){claw.slide+=(1-claw.g)*(.3*dt+Math.min(.08,(Math.abs(dvx)+Math.abs(dvz))*.01));const pull=Math.min(1,claw.g*.4*dt);o.x-=o.x*pull;o.z-=o.z*pull}
+  if(claw.phase==='up'||claw.phase==='carry'){claw.slide+=(1-claw.g)*(.18*dt+Math.min(.08,(Math.abs(dvx)+Math.abs(dvz))*.01));const pull=Math.min(1,claw.g*.4*dt);o.x-=o.x*pull;o.z-=o.z*pull}
   if(claw.slide>.55&&claw.phase!=='release'){c.held=false;claw.held=null;still(c);c.px=c.x-cvx*dt/3;c.pz=c.z-cvz*dt/3;claw.open=.35;msg(`Oh no, ${SP[c.sp].name} slipped out of the claw!`)}
   else{c.x=claw.hx+o.x;c.z=claw.hz+o.z;c.y=claw.y-HO+o.y-claw.slide*.6;still(c)}}
  if(prize){const c=prize.c;prize.vy+=22*dt;c.y-=prize.vy*dt;c.x+=(CHC.x-c.x)*Math.min(1,dt*8);c.z+=(CHC.z-c.z)*Math.min(1,dt*8);if(c.y<-2.6){prize=null;detach(c);setTimeout(()=>startBattle(c),250)}}
