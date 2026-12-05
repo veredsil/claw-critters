@@ -1,4 +1,4 @@
-# Claw Critters
+# Blob Battles
 
 A 3D claw-machine game you play in the browser.
 
