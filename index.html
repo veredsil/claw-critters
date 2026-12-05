@@ -50,8 +50,11 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 @media(max-width:560px){#msg{grid-column:1/-1;grid-row:1;min-height:2.7em}.pad{grid-column:1}.drop{grid-column:3;justify-self:end}}
 #arena{position:absolute;inset:0;pointer-events:none}
 .box{position:absolute;background:#fff;color:#2b1630;border:3px solid #2b1630;border-radius:12px;padding:6px 10px 7px;width:min(48%,236px);box-shadow:0 4px 0 #2b1630}
-#foeBox{top:4%;left:4%}
-#youBox{bottom:5%;right:4%}
+#foeBox{top:4%;right:4%}
+#youBox{bottom:5%;right:4%;border-color:#1f6fe0;box-shadow:0 4px 0 #1f6fe0}
+.who{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:#e2304f;border-radius:6px;padding:0 7px;line-height:18px}
+.who.you{background:#1f6fe0}
+@media(max-width:520px){.box{width:46%;padding:4px 8px 5px}.box .tchip{display:none}.box b{font-size:15px}#foeBox{top:3%}#youBox{bottom:3%}}
 .box .row{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
 .box b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .box .lv{font-weight:800;font-size:14px;white-space:nowrap}
@@ -124,8 +127,8 @@ th,td{text-align:left;padding:5px 6px;border-bottom:1px solid color-mix(in srgb,
       <canvas id="cv" aria-label="3D claw machine full of critters. Use the arrow pad to move the claw and Drop to grab. Drag sideways to turn the view."></canvas>
       <div id="nogl" hidden>Your browser couldn't start 3D graphics, so the claw machine can't run here. Try another browser or turn on hardware acceleration.</div>
       <div id="arena" hidden>
-        <div class="box" id="foeBox"><div class="row"><b id="foeName">Wild</b><span class="lv" id="foeLv">Lv 1</span></div><span class="tchip" id="foeType">fire</span><span class="st" id="foeSt"></span><div class="hp"><i id="foeHp"></i></div></div>
-        <div class="box" id="youBox"><div class="row"><b id="youName">You</b><span class="lv" id="youLv">Lv 1</span></div><span class="tchip" id="youType">fire</span><span class="st" id="youSt"></span><div class="hp"><i id="youHp"></i></div><div class="hpn" id="youHpN">0 / 0</div></div>
+        <div class="box" id="foeBox"><span class="who">Wild blob</span><div class="row"><b id="foeName">Wild</b><span class="lv" id="foeLv">Lv 1</span></div><span class="tchip" id="foeType">fire</span><span class="st" id="foeSt"></span><div class="hp"><i id="foeHp"></i></div></div>
+        <div class="box" id="youBox"><span class="who you">Your blob</span><div class="row"><b id="youName">You</b><span class="lv" id="youLv">Lv 1</span></div><span class="tchip" id="youType">fire</span><span class="st" id="youSt"></span><div class="hp"><i id="youHp"></i></div><div class="hpn" id="youHpN">0 / 0</div></div>
       </div>
     </div>
     <div class="deck">
@@ -351,6 +354,9 @@ function moveMotes(dt){if(!motes)return;motes.t+=dt;const a=motes.pts.geometry.a
  a.needsUpdate=true}
 const SPOT={you:new T.Vector3(-1.8,0,1.5),foe:new T.Vector3(2.1,0,-1.8)},BR=.95;
 let B={},bursts=[];
+/* make it obvious which blob is yours: a floating marker and coloured rings */
+const youTag=pill('You ▼',176,64,'#1f6fe0','#ffffff',36);youTag.scale.set(1.25,.46,1);youTag.visible=false;bScene.add(youTag);
+{const rg=new T.RingGeometry(1.72,2.02,56);for(const [k,c] of [['you','#2f8cff'],['foe','#ff3b55']]){const r=new T.Mesh(rg,new T.MeshBasicMaterial({color:new T.Color(c)}));r.rotation.x=-Math.PI/2;r.position.set(SPOT[k].x,.03,SPOT[k].z);bScene.add(r)}}
 
 /* ---------- icons rendered from the same 3D models ---------- */
 let ICON=[];
@@ -458,7 +464,8 @@ function battleAnim(dt,t){for(const k of ['you','foe']){const b=B[k];if(!b)conti
   if(b.anim){b.anim.t+=dt;const a=b.anim;if(a.k==='lunge'){const f=Math.sin(Math.min(1,a.t/.38)*Math.PI);p.addScaledVector(b.dir,f*1.4)}if(a.k==='hit'){p.x+=Math.sin(a.t*55)*.16*Math.max(0,1-a.t/.5);o.visible=Math.floor(a.t*16)%2===0}if(a.t>(a.k==='lunge'?.38:.5)){b.anim=null;o.visible=true}}
   o.position.copy(p);o.scale.set(BR,BR*sq,BR)}
  for(const b of bursts){b.life-=dt;b.m.opacity=Math.max(0,b.life/.7);for(const p of b.ms){const v=p.userData.v;v.y-=9*dt;p.position.addScaledVector(v,dt)}if(b.life<=0){b.ms.forEach(p=>bScene.remove(p));b.m.dispose()}}
- bursts=bursts.filter(b=>b.life>0);moveMotes(dt)}
+ bursts=bursts.filter(b=>b.life>0);moveMotes(dt);
+ const y=B.you;youTag.visible=!!y&&!y.fainted;if(y)youTag.position.set(y.obj.position.x,y.base.y+BR*1.95+Math.sin(y.t*3)*.1,y.obj.position.z)}
 function bars(){for(const [f,k] of [[you,'you'],[foe,'foe']]){const p=f.hp/f.max;const i=$(k+'Hp');i.style.width=(p*100)+'%';i.style.background=p>.5?'#3fcf5a':p>.2?'#ffc23d':'#ff4d5e';
   const t=[];if(f.burn)t.push('Burned');if(f.stun)t.push('Stunned');if(f.atkS)t.push(`Atk ${f.atkS>0?'+':''}${f.atkS}`);if(f.defS)t.push(`Def ${f.defS>0?'+':''}${f.defS}`);$(k+'St').innerHTML=t.map(x=>`<i>${x}</i>`).join('')}
  $('youHpN').textContent=`${you.hp} / ${you.max}`}
@@ -466,7 +473,7 @@ function renderMoves(){$('moves').innerHTML=allMoves(you.sp).map((m,i)=>{const l
  if(!lock&&m.p){const e=eff(m.t,SP[foe.sp].type);tag=e>1?'<em>Strong</em>':e<1?'<em>Weak</em>':''}
  if(!lock&&left!==Infinity)sub+=`. ${left} left`;
  return `<button class="mv${lock?' lock':''}" data-i="${i}" style="--t:${TC[m.t]||'#ffc23d'}" ${busy||lock||!left?'disabled':''}>${i+1}. ${m.n}${tag}<small>${sub}</small></button>`}).join('')}
-function setSide(k,f){$(k+'Name').textContent=nm(f,k==='you');$(k+'Lv').textContent='Lv '+f.lv;const t=$(k+'Type');t.textContent=cap(SP[f.sp].type);t.style.setProperty('--t',TC[SP[f.sp].type])}
+function setSide(k,f){$(k+'Name').textContent=SP[f.sp].name;$(k+'Lv').textContent='Lv '+f.lv;const t=$(k+'Type');t.textContent=cap(SP[f.sp].type);t.style.setProperty('--t',TC[SP[f.sp].type])}
 function startBattle(c){caught=c;inBattle=true;for(const k in keys)keys[k]=false;btn.x=btn.z=0;
  const pool=SP.map((_,i)=>i).filter(i=>i!==c.sp),fs=pool[ri(0,pool.length-1)],fl=clamp(c.lv+ri(-2,3),1,100);
  you=mk(c.sp,c.lv);foe=mk(fs,fl);busy=true;setMap(ri(0,MAPS.length-1));B={you:mkB(c.sp,'you'),foe:mkB(fs,'foe')};
